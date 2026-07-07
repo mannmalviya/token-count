@@ -10,3 +10,5 @@ export * from "./aggregate.js";
 export * from "./backfill.js";
 export * from "./pricing.js";
 export * from "./dates.js";
+export * from "./hook.js";
+export * from "./claude-settings.js";

@@ -11,6 +11,7 @@
 // follows the user across workspaces.
 
 import * as vscode from "vscode";
+import * as os from "node:os";
 import {
   readAllPrompts,
   readAllRecords,
@@ -22,6 +23,7 @@ import {
   startOfToday,
   useLocalTimezone,
 } from "./format.js";
+import { isAlreadyOnboarded } from "./onboarding.js";
 
 /** Key under which we persist the ordered list of enabled stat ids. */
 const STATE_KEY = "tokenCount.sidebar.enabledStats";
@@ -254,6 +256,11 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
           void this.pickAndAddStat();
         } else if (msg?.type === "remove-stat" && typeof msg.id === "string") {
           void this.removeStat(msg.id);
+        } else if (msg?.type === "set-up") {
+          // The setup button in the not-onboarded view. Routes through the
+          // existing command so the success-refresh path is shared with
+          // command-palette setup.
+          void vscode.commands.executeCommand("tokenCount.setUpHook");
         }
       },
     );
@@ -318,6 +325,13 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
   // -------------------------------------------------------------------------
 
   private renderHtml(): string {
+    // If the user hasn't installed our Stop hook yet, the sidebar is the
+    // ONE surface where they get a clear setup CTA. Show it instead of the
+    // stat cards (which would all read zero anyway and just be confusing).
+    if (!isAlreadyOnboarded(os.homedir())) {
+      return renderSetupHtml();
+    }
+
     let records: ReturnType<typeof readAllRecords>;
     let prompts: ReturnType<typeof readAllPrompts>;
     try {
@@ -565,6 +579,112 @@ function renderError(msg: string): string {
     <p>Failed to read usage.jsonl.</p>
     <pre style="white-space: pre-wrap; font-size: 11px; opacity: 0.8;">${escaped}</pre>
   </body></html>`;
+}
+
+/**
+ * Setup view — shown in the sidebar when the user hasn't installed the
+ * Stop hook yet. A clear CTA + a short explanation of what setup does,
+ * so the user can decide before clicking.
+ *
+ * The "Set Up" button posts a `set-up` message; the provider routes it
+ * through the `tokenCount.setUpHook` command. On success the sidebar
+ * is re-rendered (via SidebarViewProvider.refresh from extension.ts),
+ * which switches it from this view back to the stat-card view.
+ */
+function renderSetupHtml(): string {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline';">
+<title>Token Count — Setup</title>
+<style>
+  :root {
+    --tc-accent: #D97757;
+    --tc-accent-strong: #C26240;
+  }
+  body {
+    font-family: var(--vscode-font-family);
+    color: var(--vscode-foreground);
+    background: var(--vscode-sideBar-background, var(--vscode-editor-background));
+    padding: 16px 12px;
+    margin: 0;
+    line-height: 1.5;
+    font-size: 13px;
+  }
+  h1 {
+    font-size: 14px;
+    font-weight: 600;
+    margin: 0 0 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--tc-accent);
+  }
+  p { margin: 0 0 12px; opacity: 0.85; }
+  ol {
+    padding-left: 20px;
+    margin: 0 0 16px;
+    opacity: 0.8;
+    font-size: 12px;
+  }
+  ol li { margin-bottom: 4px; }
+  code {
+    font-family: var(--vscode-editor-font-family, monospace);
+    font-size: 11px;
+    background: var(--vscode-textCodeBlock-background, rgba(255,255,255,0.06));
+    padding: 1px 4px;
+    border-radius: 3px;
+  }
+  /* Primary CTA — same Claude-orange treatment as the dashboard buttons. */
+  button.set-up {
+    display: block;
+    width: 100%;
+    padding: 10px 12px;
+    margin-bottom: 8px;
+    font-size: 13px;
+    font-family: inherit;
+    font-weight: 500;
+    color: #ffffff;
+    background: var(--tc-accent);
+    border: 1px solid var(--tc-accent);
+    border-radius: 4px;
+    cursor: pointer;
+    transition: background 0.1s, border-color 0.1s;
+  }
+  button.set-up:hover {
+    background: var(--tc-accent-strong);
+    border-color: var(--tc-accent-strong);
+  }
+  .footnote {
+    font-size: 11px;
+    opacity: 0.6;
+    margin-top: 12px;
+  }
+</style>
+</head>
+<body>
+  <h1>Token Count</h1>
+  <p>Track Claude Code token usage and cost in VSCode. <strong>One-time setup required</strong> before this extension can record anything.</p>
+
+  <p>Clicking <em>Set Up</em> will:</p>
+  <ol>
+    <li>Drop a small Node script at <code>~/.token-count/bin/hook.js</code>.</li>
+    <li>Register it as a <code>Stop</code> hook in <code>~/.claude/settings.json</code>, so Claude Code runs it after every assistant turn.</li>
+    <li>Import token counts from your existing transcripts under <code>~/.claude/projects/</code>.</li>
+  </ol>
+
+  <button class="set-up" id="set-up" type="button">Set Up Token Count</button>
+
+  <p class="footnote">All data stays on your machine. No network calls. Requires Node.js 18+ on your PATH.</p>
+
+  <script>
+    const vscode = acquireVsCodeApi();
+    document.getElementById("set-up").addEventListener("click", function () {
+      vscode.postMessage({ type: "set-up" });
+    });
+  </script>
+</body>
+</html>`;
 }
 
 function escapeHtml(s: string): string {

@@ -35,6 +35,10 @@
       {
         "command": "tokenCount.showDashboard",
         "title": "Token Count: Show Dashboard"
+      },
+      {
+        "command": "tokenCount.setUpHook",
+        "title": "Token Count: Set Up Hook"
       }
     ],
     "viewsContainers": {

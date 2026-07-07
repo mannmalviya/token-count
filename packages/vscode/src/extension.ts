@@ -21,6 +21,7 @@ import { StatusBarController } from "./status-bar.js";
 import { RightStatusBarController } from "./right-status-bar.js";
 import { SidebarViewProvider } from "./sidebar-view.js";
 import { DashboardPanel } from "./dashboard.js";
+import { runSetupCommand, syncHookScriptIfOnboarded } from "./onboarding.js";
 
 export function activate(context: vscode.ExtensionContext): void {
   // ------------------------------------------------------------------------
@@ -75,11 +76,21 @@ export function activate(context: vscode.ExtensionContext): void {
   );
 
   // ------------------------------------------------------------------------
-  // 4. Show-dashboard command.
+  // 4. Commands.
   // ------------------------------------------------------------------------
   context.subscriptions.push(
     vscode.commands.registerCommand("tokenCount.showDashboard", () => {
       DashboardPanel.show();
+    }),
+  );
+
+  // Setup command — invoked by the sidebar's "Set Up" button OR by the
+  // user from the command palette. On success we refresh the sidebar so
+  // it switches from the setup view back to the stat-card view.
+  context.subscriptions.push(
+    vscode.commands.registerCommand("tokenCount.setUpHook", async () => {
+      const ok = await runSetupCommand(context);
+      if (ok) sidebar.refresh();
     }),
   );
 
@@ -125,6 +136,17 @@ export function activate(context: vscode.ExtensionContext): void {
 
   const home = os.homedir();
   console.log(`[token-count] activated. Watching ${file.replace(home, "~")}`);
+
+  // ------------------------------------------------------------------------
+  // 6. Onboarding.
+  // ------------------------------------------------------------------------
+  //
+  // The setup CTA lives in the sidebar webview itself (see
+  // sidebar-view.ts → renderSetupHtml) — no status bar item, no toast.
+  // Here we just keep the on-disk hook script in sync with whatever
+  // version this extension was built with, in case the user is already
+  // onboarded and got a new extension version via marketplace update.
+  syncHookScriptIfOnboarded(context);
 }
 
 export function deactivate(): void {

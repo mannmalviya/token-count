@@ -1,37 +1,43 @@
-// `token-count init` — one-time setup.
+// Edits Claude Code's settings.json to register a Stop hook.
 //
-// Two jobs:
-//   1. Create `~/.token-count/` (handled via core.tokenCountDir() + mkdir).
-//   2. Write a Stop hook entry into Claude Code's settings.json so every
-//      assistant turn triggers `token-count hook`.
+// Moved here from packages/cli/src/init.ts so the VSCode extension can
+// install its own hook entry on first activation, without depending on
+// the `token-count` CLI being on PATH.
 //
-// We keep this function pure of `process.argv`, `os.homedir()`, and
-// `process.cwd()` by taking them as parameters — tests inject fake dirs so
-// they never touch the user's real settings.
+// The function is idempotent: running twice with the same `hookCommand`
+// leaves a single entry in the file. It also preserves any other hooks
+// (Stop or otherwise) and any unrelated top-level keys (`permissions`,
+// `env`, …) — we only touch `hooks.Stop`.
+//
+// Tests inject a fake `homeDir` and `cwd` so they never touch the real
+// `~/.claude/settings.json`. See packages/core/tests/integration/
+// claude-settings.test.ts.
 
 import fs from "node:fs";
 import path from "node:path";
-import { tokenCountDir } from "@token-count/core";
+import { tokenCountDir } from "./paths.js";
 
-export type InitScope = "global" | "project";
+export type SettingsScope = "global" | "project";
 
-export interface InitOptions {
+export interface InstallStopHookOptions {
   /**
    * "global" writes to `<homeDir>/.claude/settings.json` (applies to every
    * Claude Code session). "project" writes to `<cwd>/.claude/settings.json`.
    */
-  scope: InitScope;
+  scope: SettingsScope;
   homeDir: string;
   cwd: string;
   /**
    * The full shell command Claude Code should invoke on Stop. We pass this
-   * in rather than computing it here so tests are deterministic.
-   * Typically: `/absolute/path/to/token-count.js hook`.
+   * in rather than computing it here so callers (CLI vs. extension) can
+   * provide whichever path makes sense for their install:
+   *   - CLI:       `/abs/path/to/token-count.js hook`
+   *   - Extension: `node /home/<user>/.token-count/bin/hook.js`
    */
   hookCommand: string;
 }
 
-export interface InitResult {
+export interface InstallStopHookResult {
   settingsPath: string;
   wasAlreadyInstalled: boolean;
 }
@@ -58,9 +64,12 @@ interface HookEntry {
 
 /**
  * Install (or confirm installed) the Stop hook, and ensure the token-count
- * data dir exists.
+ * data dir exists. Idempotent — safe to call on every extension activation
+ * or every `token-count init` run.
  */
-export function runInit(opts: InitOptions): InitResult {
+export function installStopHook(
+  opts: InstallStopHookOptions,
+): InstallStopHookResult {
   // 1. Ensure the data dir exists. tokenCountDir() respects TOKEN_COUNT_DIR
   //    so tests don't need to touch the real home.
   fs.mkdirSync(tokenCountDir(), { recursive: true });
@@ -76,7 +85,9 @@ export function runInit(opts: InitOptions): InitResult {
   //    Idempotency: never add a duplicate entry.
   const stopHooks = existing.hooks?.Stop ?? [];
   const alreadyInstalled = stopHooks.some((matcher) =>
-    matcher.hooks.some((h) => h.type === "command" && h.command === opts.hookCommand),
+    matcher.hooks.some(
+      (h) => h.type === "command" && h.command === opts.hookCommand,
+    ),
   );
   if (alreadyInstalled) {
     return { settingsPath, wasAlreadyInstalled: true };
@@ -99,7 +110,11 @@ export function runInit(opts: InitOptions): InitResult {
   };
 
   // 6. Pretty-print so the file stays human-readable if users inspect it.
-  fs.writeFileSync(settingsPath, JSON.stringify(updated, null, 2) + "\n", "utf8");
+  fs.writeFileSync(
+    settingsPath,
+    JSON.stringify(updated, null, 2) + "\n",
+    "utf8",
+  );
   return { settingsPath, wasAlreadyInstalled: false };
 }
 
@@ -107,7 +122,7 @@ export function runInit(opts: InitOptions): InitResult {
 // helpers
 // ---------------------------------------------------------------------------
 
-function resolveSettingsPath(opts: InitOptions): string {
+function resolveSettingsPath(opts: InstallStopHookOptions): string {
   const base = opts.scope === "global" ? opts.homeDir : opts.cwd;
   return path.join(base, ".claude", "settings.json");
 }

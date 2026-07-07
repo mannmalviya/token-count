@@ -8,10 +8,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { Command } from "commander";
-import { runInit } from "./init.js";
-import { runHook } from "./hook.js";
 import { runStats } from "./stats.js";
-import { backfillFromClaudeProjects, type GroupBy } from "@token-count/core";
+import {
+  backfillFromClaudeProjects,
+  installStopHook,
+  runHook,
+  type GroupBy,
+} from "@token-count/core";
 
 // ---------------------------------------------------------------------------
 // Main
@@ -75,7 +78,7 @@ Examples:
       const binPath = fs.realpathSync(process.argv[1] ?? "");
       const hookCommand = `${binPath} hook`;
 
-      const result = runInit({
+      const result = installStopHook({
         scope: opts.project ? "project" : "global",
         homeDir: os.homedir(),
         cwd: process.cwd(),

@@ -1,25 +1,28 @@
-// `token-count hook` — the Stop hook handler invoked by Claude Code.
+// Stop-hook handler — moved here from packages/cli/src/hook.ts so the VSCode
+// extension can ship its own hook script without going through the CLI.
 //
 // Claude Code pipes a small JSON payload on stdin (session_id,
-// transcript_path, cwd, hook_event_name). We:
+// transcript_path, cwd, hook_event_name) every time an assistant turn
+// finishes. We:
 //   1. Load the cursor for this session from state.json.
 //   2. Parse only the new assistant turns in the transcript.
 //   3. Append them to usage.jsonl.
 //   4. Update the cursor to the last uuid we saw.
 //
-// CRITICAL: This function must never throw. Any uncaught error would crash
-// the hook process, which Claude Code surfaces to the user. The CLI
-// entrypoint wraps this in a try/catch so exit code is always 0.
+// CRITICAL: callers must wrap this in a try/catch and exit 0 unconditionally.
+// This function may throw on truly unexpected I/O errors; the wrapper script
+// (CLI's `hook` subcommand, or the extension's bundled hook entry) is what
+// guarantees the user's session never sees a non-zero exit.
+//
+// All file paths it touches go through paths.ts → tokenCountDir(), which
+// respects TOKEN_COUNT_DIR. Tests redirect that env var to a tmp dir.
 
+import { appendRecords, readStateCursor, writeStateCursor } from "./storage.js";
 import {
   appendPrompts,
-  appendRecords,
-  parseAssistantTurns,
-  parseUserPrompts,
   readAllPrompts,
-  readStateCursor,
-  writeStateCursor,
-} from "@token-count/core";
+} from "./storage.js";
+import { parseAssistantTurns, parseUserPrompts } from "./transcript.js";
 
 /** Shape of the JSON payload Claude Code pipes on stdin for the Stop hook. */
 export interface HookPayload {
@@ -36,9 +39,9 @@ export interface HookResult {
 }
 
 /**
- * Run the hook given an already-parsed payload. Pure-ish: reads/writes files
- * under TOKEN_COUNT_DIR via the core storage helpers, so tests can redirect
- * it to a tmp dir.
+ * Run the hook given an already-parsed payload. Reads/writes files under
+ * TOKEN_COUNT_DIR via the core storage helpers, so tests can redirect it
+ * to a tmp dir.
  */
 export function runHook(payload: HookPayload): HookResult {
   // Pull the last uuid we processed for this session, if any. First run of

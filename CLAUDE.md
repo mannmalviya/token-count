@@ -82,17 +82,6 @@ packages/core/tests/
 
 Run `pnpm -r test` from the root.
 
-## Command Guard
-
-Before running any shell command, prefix the response with one of these:
-
-- `[READ-ONLY]` — just looking, no harm done (e.g. `ls`, `cat`, `pnpm -v`)
-- `[MUTATION]` — changes things but recoverable (e.g. `pnpm install`,
-  writing a file)
-- `[DESTRUCTIVE]` — irreversible, think twice (e.g. `rm -rf`, `git reset --hard`)
-- `[SYSTEM]` — touches system-level stuff (packages installed globally,
-  permissions, editing shell rc files)
-
 ## Style
 
 - **No emojis** in code, commits, or docs unless explicitly asked.
@@ -109,11 +98,19 @@ Once scaffolded:
   zod schema here.
 - [packages/core/src/storage.ts](packages/core/src/storage.ts) — the only
   code that writes `usage.jsonl` and `state.json`.
-- [packages/cli/src/hook.ts](packages/cli/src/hook.ts) — the Stop hook
-  entrypoint. Keep it small and exit-0 safe.
-- [packages/cli/src/init.ts](packages/cli/src/init.ts) — the only code
-  that edits `~/.claude/settings.json`. Must be idempotent and preserve any
-  hooks already configured.
+- [packages/core/src/hook.ts](packages/core/src/hook.ts) — the Stop-hook
+  handler (`runHook`). Lives in `core` so both the CLI's `hook` subcommand
+  and the extension's bundled `hook.cjs` can call it. Callers must wrap it
+  and exit 0 unconditionally.
+- [packages/core/src/claude-settings.ts](packages/core/src/claude-settings.ts)
+  — the only code that edits `~/.claude/settings.json` (`installStopHook`).
+  Idempotent; preserves any hooks already configured. Used by both
+  `token-count init` and the extension's onboarding.
+- [packages/vscode/src/hook-entry.ts](packages/vscode/src/hook-entry.ts) —
+  standalone Node entry esbuild bundles into `dist/hook.cjs`; the extension
+  copies it to `~/.token-count/bin/hook.js` on first setup.
+- [packages/vscode/src/onboarding.ts](packages/vscode/src/onboarding.ts) —
+  first-run setup: installs the hook script + settings entry, then backfills.
 
 ## Transcript schema (for reference)
 

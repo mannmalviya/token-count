@@ -1,9 +1,11 @@
-// Tests for `token-count init`.
+// Tests for `installStopHook` — the function both `token-count init` and
+// the VSCode extension call to register a Stop hook in Claude Code's
+// settings.json.
 //
-// `init` does two things:
+// It does two things:
 //   1. Creates `~/.token-count/` (where usage.jsonl will live).
 //   2. Merges a Stop hook entry into `~/.claude/settings.json` (or the
-//      project-scoped `.claude/settings.json` with --project).
+//      project-scoped `.claude/settings.json` with scope: "project").
 //
 // Requirements:
 //   - Idempotent — running twice is a no-op (same file contents).
@@ -14,11 +16,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { runInit } from "../../src/init.js";
+import { installStopHook } from "../../src/claude-settings.js";
 
 const HOOK_CMD = "/abs/path/to/bin/token-count.js hook";
 
-describe("runInit", () => {
+describe("installStopHook", () => {
   let fakeHome: string;
   let fakeCwd: string;
   let tokenCountDir: string;
@@ -47,7 +49,7 @@ describe("runInit", () => {
   }
 
   it("global scope: creates ~/.claude/settings.json with a Stop hook", () => {
-    const result = runInit({
+    const result = installStopHook({
       scope: "global",
       homeDir: fakeHome,
       cwd: fakeCwd,
@@ -67,7 +69,7 @@ describe("runInit", () => {
   });
 
   it("project scope: writes to .claude/settings.json in cwd", () => {
-    const result = runInit({
+    const result = installStopHook({
       scope: "project",
       homeDir: fakeHome,
       cwd: fakeCwd,
@@ -78,7 +80,7 @@ describe("runInit", () => {
   });
 
   it("creates the token-count data dir", () => {
-    runInit({
+    installStopHook({
       scope: "global",
       homeDir: fakeHome,
       cwd: fakeCwd,
@@ -88,8 +90,8 @@ describe("runInit", () => {
   });
 
   it("is idempotent — running twice leaves only one hook entry", () => {
-    runInit({ scope: "global", homeDir: fakeHome, cwd: fakeCwd, hookCommand: HOOK_CMD });
-    const second = runInit({
+    installStopHook({ scope: "global", homeDir: fakeHome, cwd: fakeCwd, hookCommand: HOOK_CMD });
+    const second = installStopHook({
       scope: "global",
       homeDir: fakeHome,
       cwd: fakeCwd,
@@ -117,7 +119,7 @@ describe("runInit", () => {
       }),
     );
 
-    runInit({ scope: "global", homeDir: fakeHome, cwd: fakeCwd, hookCommand: HOOK_CMD });
+    installStopHook({ scope: "global", homeDir: fakeHome, cwd: fakeCwd, hookCommand: HOOK_CMD });
 
     const cfg = readSettings(settingsPath);
     // Two entries: the pre-existing one and ours.
@@ -144,7 +146,7 @@ describe("runInit", () => {
       }),
     );
 
-    runInit({ scope: "global", homeDir: fakeHome, cwd: fakeCwd, hookCommand: HOOK_CMD });
+    installStopHook({ scope: "global", homeDir: fakeHome, cwd: fakeCwd, hookCommand: HOOK_CMD });
 
     const cfg = readSettings(settingsPath);
     expect(cfg.permissions).toEqual({ allow: ["Bash(ls)"] });

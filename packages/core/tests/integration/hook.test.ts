@@ -14,11 +14,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import {
-  readAllRecords,
-  readStateCursor,
-  usageJsonlPath,
-} from "@token-count/core";
+import { readAllRecords, readStateCursor } from "../../src/storage.js";
+import { usageJsonlPath } from "../../src/paths.js";
 import { runHook } from "../../src/hook.js";
 
 // Build a Claude Code transcript at `tmp/session.jsonl` with `uuids` worth

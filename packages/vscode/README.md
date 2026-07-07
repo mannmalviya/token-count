@@ -2,23 +2,25 @@
 
 **Live [Claude Code](https://claude.com/claude-code) token usage in the status bar + a dashboard.** All data stays on your machine.
 
-## Prerequisite — install the `token-count` CLI first
+## Setup
 
-This extension is a viewer. It reads `~/.token-count/usage.jsonl`, which is populated by a Stop hook installed via the `token-count` CLI. **Without the CLI, the extension shows zeros.**
+Install the extension. Click the **Token Count icon** on the left activity bar — the sidebar opens with a one-time setup screen:
 
-One-time setup:
+> **Set Up Token Count**
 
-```bash
-git clone https://github.com/mannmalviya/token-count.git
-cd token-count
-pnpm install && pnpm -r build
-pnpm --filter @token-count/cli link --global
-token-count init      # installs the Stop hook + backfills your history
-```
+Click it and the extension will:
 
-The hook records every assistant turn going forward. Re-run `token-count backfill` at any time to re-import history (deduped by turn UUID, so it's safe).
+1. Drop a small Node script at `~/.token-count/bin/hook.js`.
+2. Register it as a Stop hook in `~/.claude/settings.json`, so Claude Code runs it after every assistant turn.
+3. Import token counts from your existing transcripts under `~/.claude/projects/`.
 
-Full CLI docs: <https://github.com/mannmalviya/token-count>.
+That's it — every Claude Code session from now on records automatically, in any terminal or VSCode window. The sidebar then switches to your live stat cards, and you can open the full dashboard from any status-bar item or via **Token Count: Show Dashboard** in the command palette.
+
+You can also run setup from the command palette at any time: **Token Count: Set Up Hook**.
+
+> **Requires Node.js 18+ on your `PATH`.** Claude Code itself needs Node, so this is almost always already true. The extension checks during setup and shows a clear error if `node` is missing.
+
+A separate CLI (`token-count`) with the same data is available at the [project repository](https://github.com/mannmalviya/token-count) if you want terminal access to the same stats.
 
 ## What you get
 

@@ -25,3 +25,6 @@ coverage/
 
 # pnpm-specific
 .pnpm-store/
+
+# Understand-Anything knowledge-graph output (local analysis, not source)
+.understand-anything/
